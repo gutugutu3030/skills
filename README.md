@@ -1,6 +1,6 @@
 # skills
 
-OpenCode スキル集（`plan-docs-cleanup` / `progress-flow` など）。
+OpenCode スキル集（`plan-docs-cleanup` / `progress-flow` / `duplicate-code-cleanup` など）。
 
 各スキルは `<name>/SKILL.md` の形式で配置する。このリポジトリは
 [intellij-plugin-terminalInEditer](https://github.com/gutugutu3030/intellij-plugin-terminalInEditer)
