@@ -1,6 +1,8 @@
 ---
 name: Progress Flow
-description: タスク実装時の計画・進捗・知見の記録方法を規定する。計画は機能ごとの plan md、進捗は doc/PROGRESS.md、知見はトピック別 doc/kb-*.md に記録する
+description: タスク実装時の計画・進捗・知見の記録方法を規定する。計画は機能ごとの plan md、進捗は doc/PROGRESS.md、知見はトピック別 doc/kb-*.md に記録する。自動発火しない。@progress-flow とメンションされたときのみ読み込むこと
+metadata:
+  opencode/autoinvoke: false
 ---
 
 # Progress Flow
