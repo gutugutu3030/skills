@@ -31,14 +31,24 @@ Gradle プロジェクトの**実際に解決された依存**を OSV データ�
 // osv-scanner の入力になるうえ再現ビルドにも効く。依存を上げたら `./gradlew build --write-locks` で更新する
 dependencyLocking {
     lockMode = LockMode.STRICT
-    lockAllConfigurations()
+}
+// ロック対象は「どの環境でも解決されるアプリ依存の classpath」に絞る（下記 落とし穴 を参照）。
+val lockableConfigurations = setOf(
+    "compileClasspath", "runtimeClasspath",
+    "testCompileClasspath", "testRuntimeClasspath",
+    "jvmCompileClasspath", "jvmRuntimeClasspath",
+    "jvmTestCompileClasspath", "jvmTestRuntimeClasspath",
+    "wasmJsCompileClasspath", "wasmJsRuntimeClasspath",
+    "wasmJsTestCompileClasspath", "wasmJsTestRuntimeClasspath",
+)
+configurations.matching { it.name in lockableConfigurations }.configureEach {
+    resolutionStrategy.activateDependencyLocking()
 }
 ```
 
-- **KMP（Kotlin Multiplatform）でも割れない**ことを実測済み。`kotlinBuildToolsApiClasspath` や
-  `kotlinCompilerPluginClasspath*` までロックに入り、コンパイラ／プラグインの依存まで固定される
-- 新しい config 追加で STRICT の照合に弾かれるようになったら、`lockAllConfigurations()` をやめて
-  対象を絞る（`compileClasspath` / `runtimeClasspath` / KMP の jvm 系）
+- **単一ターゲット（JVM のみ）なら `lockAllConfigurations()` でも良い**。ただし **KMP / Android などターゲットが複数あるなら対象を絞る**（下記 落とし穴）。絞るとロックされるのはアプリのコンパイル/ランタイム依存だけになるが、監査にはそれで足りる（Compose / coroutines / Skia / Ktor 等は jvm・wasm・JVM モジュール側に同じ版で載る）
+- `dependencyLocking.lockConfigurations = ...` / `setLockConfigurations(...)` は **Gradle 9 の Kotlin DSL で未解決になることがある**。per-config の `resolutionStrategy.activateDependencyLocking()` を使う
+- 対象を絞った場合、`kotlinBuildToolsApiClasspath` やコンパイラ／プラグイン系はロックされない（ターゲット別の klib も固定されない）。固定したいなら対象環境が揃ったマシンで `lockAllConfigurations()` を使うが、環境差で STRICT が割れるリスクを取ることを理解しておく
 
 ### 2. ロックファイルを生成してコミット
 
@@ -160,6 +170,12 @@ val audit by tasks.registering(Exec::class) {
 `doc/DESIGN.md` のビルド手順に `./gradlew audit` と `--write-locks`、知見 md に落とし穴）。
 無ければ**コミットメッセージに残す**だけでよい。
 
+**エージェントが読む規約 md（`agents.md` / `AGENTS.md` 等）にも規約として 1 行残す**。特に
+「依存を上げたら必ず同じ起動で `./gradlew build --write-locks` して `gradle.lockfile` を同コミット」
+「ロック対象は環境非依存の classpath に絞る」は tribal knowledge にすると忘れる。STRICT が機械的な
+最終防波堤にはなるが、CI・hook が無いと暗黙ルールとして踏まれ続ける。強制したいなら CI に
+`./gradlew build --write-locks && git diff --exit-code`（lockfile 更新漏れを PR で検出）を足す。
+
 ## 落とし穴（実測由来）
 
 - **`--recursive` が必須**。ロックファイルがルートに無い構成だと `No package sources found` で
@@ -176,6 +192,20 @@ val audit by tasks.registering(Exec::class) {
 - **`audit` を `check` にぶら下げない**。osv-scanner はネットワーク必須で、オフラインの `./gradlew build` を止める
 - **OSV / GHSA 中心**なので NVD にしか無い CVE は取りこぼしうる。監査で NVD が要るときだけ
   OWASP Dependency-Check を**都度実行**する（常設は 2026 実測で 31/41・FP 22・11 分 40 秒と不利）
+- **`lockAllConfigurations()` は複数ターゲット（KMP / Android）で地雷**。iOS・Android・Kotlin/Native の
+  ターゲット別 config（例 `iosArm64CompileKlibraries`）まで STRICT 化される。それらは該当ターゲットを
+  有効化できる環境（Xcode / SDK がある所）でないとロック状態が作れず、無い環境で `./gradlew <任意タスク>` が
+  軒並み「**locked but does not have lock state**」で落ちる。しかもデフォルト（ターゲット on）の解決で踏むので、
+  「ロックを作った自分以外の全マシン・全コマンドが壊れる」形で顕在化する。**ロックはアプリの
+  compile/runtime classpath に `resolutionStrategy.activateDependencyLocking()` で絞る**こと。代償として
+  ターゲット固有 variant（`...-iosarm64` 等）はロックにもスキャンにも載らないが、共通ライブラリは
+  jvm・wasm 側に同じ版で載るので実質の検出漏れは無い
+- **`dependencyLocking { lockConfigurations = ... }` / `setLockConfigurations(...)` は Gradle 9 の
+  Kotlin DSL で未解決（`Unresolved reference`）になる**。プロジェクト一斉指定に固執せず、
+  `dependencyLocking { lockMode = STRICT }` ＋ per-config `activateDependencyLocking()` で効かせる
+- **知見はエージェント規約 md に落とす**。上記の「必ず `--write-locks`」「ロック対象を絞る」を
+  `agents.md` / `AGENTS.md` に規約として残さないと、次の人が同じ地雷を再度踏む。STRICT は
+  「忘れたら落ちる」程度の暗黙強制で、CI・hook が無いと説明なしには復旧できない
 
 ## 完了条件
 

@@ -51,6 +51,12 @@ SBOM 起点の脆弱性報告は到達不能コードの誤検知が大半（202
    - **npm 系の件**（`bun.lock` / `package-lock.json`）は `package.json` を編集して
      `bun install`（または `npm install` / `pnpm add` / `yarn upgrade`）で lock を更新する。
      Gradle のロックには触らない
+   - **検出が推移依存（カタログ未宣言）のケース**が大半。`FIXED VERSION` へ上げるにも宣言先が無いので、
+     (a) 親 package を引き上げる、または (b) 制約で版を固定する。Gradle では
+     `dependencies { constraints { testImplementation("group:artifact:<fixed>") } }`。親の major を
+     動かしたくないときは (b)。version は `libs.versions.toml` に入れて SSOT を保ち、`constraints` から
+     `libs.versions.<x>.get()` で参照する。**どの config に出るか**（`testRuntimeClasspath` だけ＝本番不入り 等）
+     を lockfile で確認してから、直すべきか除外すべきか判断する
 5. **必ず `--write-locks` を同じ起動で回す**（STRICT なので忘れるとビルドがズレで落ちる）
    ```bash
    ./gradlew build --write-locks
