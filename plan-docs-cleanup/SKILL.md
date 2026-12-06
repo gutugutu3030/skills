@@ -57,7 +57,7 @@ PROGRESS.md や kb md の記述は要約が多く、plan md 固有の数値・�
 1. **候補の列挙**
    - `doc/plan-*.md` を一覧化し、`doc/PROGRESS.md` の該当タスク行（`計画: plan-xxx.md` 参照）
      で状態を確認する。PROGRESS.md から辿れない plan md があれば、それも候補として
-     ユーザーに提示する（`progress-flow` スキルの「PROGRESS.md から辿れない状態にしない」違反）。
+     ユーザーに提示する（`progress-flow` スキルの「PROGRESS.md に記載が無く、見つけられない状態にしない」違反）。
 2. **知見の抽出と移管**
    - 各 plan md を読み、上表に沿って知見を洗い出す。
    - 足りない分をトピック別 `doc/kb-*.md` へ追記する。kb md への追記のみで
