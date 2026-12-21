@@ -118,7 +118,7 @@ val audit by tasks.registering(Exec::class) {
         if (executionResult.get().exitValue != 0) {
             throw GradleException(
                 "脆弱性が見つかりました（上の表を参照）。1 件ずつ**このアプリの使い方で到達するか**を確認して、" +
-                    "依存を上げるか `osv-scanner.toml` に理由と期限（`ignoreUntil`）付きで除外を書く。" +
+                    "依存を上げるか `osv-scanner.toml` に理由と期限（`effectiveUntil`）付きで除外を書く。" +
                     "依存を上げたら `./gradlew build --write-locks` を忘れないでください",
             )
         }
@@ -134,20 +134,25 @@ val audit by tasks.registering(Exec::class) {
 
 ```toml
 # OSV-Scanner 設定。呼び出しは `./gradlew audit`
-# 除外は理由と期限を必須にする。`ignoreUntil` を過ぎると再び報告されるので除外リストが腐らない
+# 除外は理由と期限を必須にする。`effectiveUntil` を過ぎると再び報告されるので除外リストが腐らない
 #
 # [[IgnoredVulns]]
 # id = "GHSA-xxxx-xxxx-xxxx"
 # reason = "このサーバは ~ を使わない（呼ぶ箇所が無い）"
-# ignoreUntil = 2027-01-31T00:00:00Z
+# effectiveUntil = 2027-01-31T00:00:00Z
 #
 # [[PackageIgnorances]]
 # [PackageIgnorances.package]
 # eco = "Maven"
 # name = "io.ktor:ktor-server-cio"
 # reason = "理由を書く"
-# ignoreUntil = 2027-01-31T00:00:00Z
+# effectiveUntil = 2027-01-31T00:00:00Z
 ```
+
+- **期限キーは `effectiveUntil`**（旧名 `ignoreUntil` は osv-scanner 2.7.1 が deprecated として warning を出す）。
+  「キーが読めていて期限が効く」裏取りは、**期限を過去にした仮設定**（リポジトリ外の temp に置いた copies）で
+  `--config` を差し替けて再実行し、**除外されていた件がきっちり再検出されるか**を見ると確実
+  ―― 永久除外に化けているのに後で気づく事故を防げる
 
 ### 5. 検証（ここを飛ばさない）
 
@@ -206,6 +211,12 @@ val audit by tasks.registering(Exec::class) {
 - **知見はエージェント規約 md に落とす**。上記の「必ず `--write-locks`」「ロック対象を絞る」を
   `agents.md` / `AGENTS.md` に規約として残さないと、次の人が同じ地雷を再度踏む。STRICT は
   「忘れたら落ちる」程度の暗黙強制で、CI・hook が無いと説明なしには復旧できない
+- **実行時に独自解決するツール（spotless が走らせる ktlint など）の依存は `resolutionStrategy.force` で
+  上げられない**（実測 2026-12-20）。ktlint が引く logback を存在しない `9.9.9` に force しても
+  `spotlessKotlin` は logback 1.3.16 を解決して緑だった（`--debug` の解決実体で確認）。ミラー用に置いてある
+  resolvable 設定**だけ**を上げると、**監査は緑で実体は脆弱な版のまま**なので、それは監査を嘘にする行為。
+  上げる先（上流リリース）が無いときは**理由 + 期限の除外で回す**のが正解で、上流が新版を出したら上げて
+  除外を消す。ミラーと実体の版が今ズレていないことも時々確認する
 
 ## 完了条件
 
